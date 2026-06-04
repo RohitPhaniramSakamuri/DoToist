@@ -71,7 +71,12 @@ impl App {
     /// Ordered list of selectable sidebar views (must match `ui::sidebar`).
     pub fn sidebar_targets(&self) -> Vec<View> {
         let mut v = vec![View::Today, View::Upcoming, View::Inbox];
-        v.extend(self.projects.iter().map(|p| View::Project(p.id)));
+        v.extend(
+            self.projects
+                .iter()
+                .filter(|p| !p.is_inbox)
+                .map(|p| View::Project(p.id)),
+        );
         v.extend(self.labels.iter().map(|l| View::Label(l.id)));
         v
     }
@@ -151,6 +156,12 @@ impl App {
                 .find(|l| l.id == id)
                 .map(|l| format!("@{}", l.name))
                 .unwrap_or_else(|| "Label".into()),
+        }
+    }
+
+    pub fn select_sidebar_view(&mut self, view: View) {
+        if let Some(idx) = self.sidebar_targets().iter().position(|&v| v == view) {
+            self.sidebar_cursor = idx;
         }
     }
 }

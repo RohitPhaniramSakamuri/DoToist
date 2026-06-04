@@ -27,6 +27,7 @@ pub enum Message {
     OpenEdit,
     OpenEditNotes,
     OpenDuePrompt,
+    OpenProject,
     OpenConfirmDelete,
     OpenSearch,
     OpenHelp,

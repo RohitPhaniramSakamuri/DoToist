@@ -124,7 +124,7 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     let hints = match app.focus {
-        Focus::Sidebar => "↑↓ move · ⏎ open · Tab panel · q add · / search · ? help · Q quit",
+        Focus::Sidebar => "↑↓ move · ⏎ open · p add route · d del route · Tab panel · ? help",
         _ => "↑↓ move · c done · x subtasks · e edit · t date · d del · q add · ? help",
     };
     let status = Span::styled(

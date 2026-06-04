@@ -51,11 +51,12 @@ small Hoenn-flavored starter set on first launch.
 | `g` `G` | Top / bottom | `x` | Expand subtasks |
 | `Tab` `h/l` | Cycle panels | `1`–`4` | Set priority |
 | `⏎` | Open sidebar item | `t` | Set due date |
-| `q` / `a` | Quick-add | `n` | Edit notes |
-| `s` | Add subtask | `d` | Delete (confirm) |
-| `e` | Edit task | `/` | Search |
-| `C` | Toggle completed | `?` | Help |
-| `Esc` | Close / clear search | `Q` `Ctrl-C` `Ctrl-Esc` | Quit |
+| `q` / `a` | Quick-add | `p` | Add project |
+| `s` | Add subtask | `n` | Edit notes |
+| `e` | Edit task | `d` | Delete task/project |
+| `/` | Search | `C` | Toggle completed |
+| `?` | Help | `Esc` | Close / clear search |
+| `Q` `Ctrl-C` `Ctrl-Esc` | Quit |  |  |
 
 ## Architecture
 

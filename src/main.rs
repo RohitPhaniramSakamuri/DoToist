@@ -166,6 +166,7 @@ fn map_key(app: &App, key: KeyEvent) -> Option<Message> {
     match key.code {
         Char('Q') => Some(Message::Quit),
         Char('q') | Char('a') => Some(Message::OpenQuickAdd),
+        Char('p') => Some(Message::OpenProject),
         Char('s') => Some(Message::OpenSubtask),
         Char('e') => Some(Message::OpenEdit),
         Char('n') => Some(Message::OpenEditNotes),

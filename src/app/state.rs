@@ -48,6 +48,8 @@ pub enum InputKind {
     EditNotes { id: i64 },
     /// Set/clear a task's due date from a natural-language phrase.
     DuePrompt { id: i64 },
+    /// Create a new project.
+    Project,
     /// Live search filter.
     Search,
 }
@@ -114,10 +116,17 @@ fn byte_index(s: &str, char_idx: usize) -> usize {
         .unwrap_or(s.len())
 }
 
-/// A yes/no confirmation overlay (currently used for deletes).
+/// The action a yes/no confirmation will perform.
+#[derive(Debug, Clone)]
+pub enum ConfirmAction {
+    DeleteTask { id: i64 },
+    DeleteProject { id: i64 },
+}
+
+/// A yes/no confirmation overlay.
 #[derive(Debug, Clone)]
 pub struct ConfirmModal {
-    pub task_id: i64,
+    pub action: ConfirmAction,
     pub message: String,
 }
 

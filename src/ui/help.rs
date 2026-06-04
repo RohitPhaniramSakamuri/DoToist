@@ -9,12 +9,15 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 use super::modals::centered;
 use super::theme;
 
+const KEY_COL_WIDTH: usize = 22;
+
 const BINDINGS: &[(&str, &str)] = &[
     ("↑/↓ j/k", "Move cursor"),
     ("g / G", "Jump to top / bottom"),
     ("Tab / S-Tab", "Cycle panels"),
     ("⏎", "Open sidebar item"),
     ("q", "Quick-add task"),
+    ("p", "Add project"),
     ("s", "Add subtask"),
     ("e", "Edit task"),
     ("n", "Edit notes"),
@@ -22,7 +25,7 @@ const BINDINGS: &[(&str, &str)] = &[
     ("c", "Complete / reopen"),
     ("x", "Expand subtasks"),
     ("1-4", "Set priority P1-P4"),
-    ("d", "Delete task"),
+    ("d", "Delete task/project"),
     ("/", "Search"),
     ("C", "Toggle completed"),
     ("? ", "This help"),
@@ -30,7 +33,7 @@ const BINDINGS: &[(&str, &str)] = &[
 ];
 
 pub fn render(f: &mut Frame, area: Rect) {
-    let rect = centered(area, 50, (BINDINGS.len() as u16) + 4);
+    let rect = centered(area, 62, (BINDINGS.len() as u16) + 4);
     f.render_widget(Clear, rect);
 
     let block = Block::default()
@@ -52,7 +55,7 @@ pub fn render(f: &mut Frame, area: Rect) {
         .map(|(k, d)| {
             Line::from(vec![
                 Span::styled(
-                    format!(" {k:<12}"),
+                    format!(" {k:<width$}", width = KEY_COL_WIDTH),
                     Style::default()
                         .fg(theme::FIRE)
                         .add_modifier(Modifier::BOLD),

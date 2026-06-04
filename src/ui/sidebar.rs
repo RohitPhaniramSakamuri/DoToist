@@ -40,13 +40,7 @@ pub fn render(f: &mut Frame, area: Rect, app: &App) {
 
     items.push(ListItem::new(Line::from("")));
     items.push(header("ROUTES (PROJECTS)"));
-    for p in &app.projects {
-        if p.is_inbox {
-            // Inbox already shown under navigation; skip its project row but
-            // keep the target index aligned.
-            ti += 1;
-            continue;
-        }
+    for p in app.projects.iter().filter(|p| !p.is_inbox) {
         let color = theme::type_color(&p.color);
         items.push(project_row(&p.name, color, selected(focused, cursor, ti)));
         ti += 1;

@@ -68,7 +68,7 @@ pub fn render_input(f: &mut Frame, area: Rect, m: &InputModal) {
 }
 
 pub fn render_confirm(f: &mut Frame, area: Rect, c: &ConfirmModal) {
-    let rect = centered(area, 52.min(area.width.saturating_sub(4)).max(20), 5);
+    let rect = centered(area, 64.min(area.width.saturating_sub(4)).max(20), 5);
     f.render_widget(Clear, rect);
     let block = dialog("Confirm");
     let inner = block.inner(rect);
@@ -87,14 +87,14 @@ pub fn render_confirm(f: &mut Frame, area: Rect, c: &ConfirmModal) {
                     .fg(theme::FIRE)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(" release   ", Style::default().fg(theme::INK)),
+            Span::styled(" confirm   ", Style::default().fg(theme::INK)),
             Span::styled(
                 "[n/Esc]",
                 Style::default()
                     .fg(theme::EMERALD_DARK)
                     .add_modifier(Modifier::BOLD),
             ),
-            Span::styled(" keep", Style::default().fg(theme::INK)),
+            Span::styled(" cancel", Style::default().fg(theme::INK)),
         ]),
     ];
     f.render_widget(

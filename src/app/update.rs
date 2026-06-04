@@ -6,7 +6,9 @@ use chrono::Local;
 
 use super::App;
 use super::message::Message;
-use super::state::{ConfirmModal, Focus, InputKind, InputModal, Modal, Signal, View};
+use super::state::{
+    ConfirmAction, ConfirmModal, Focus, InputKind, InputModal, Modal, Signal, View,
+};
 use crate::db::Priority;
 use crate::quickadd::{self, QuickAdd};
 use crate::recurrence::Recurrence;
@@ -96,15 +98,13 @@ impl App {
                     );
                 }
             }
-            Message::OpenConfirmDelete => {
-                if let Some(t) = self.current_task() {
-                    self.modal = Modal::Confirm(ConfirmModal {
-                        task_id: t.id,
-                        message: format!("Release \"{}\"? (y/n)", truncate(&t.title, 40)),
-                    });
-                    self.signals.push(Signal::ModalOpened);
-                }
-            }
+            Message::OpenProject => self.open_input(
+                InputKind::Project,
+                "Add Project",
+                "project route name",
+                String::new(),
+            ),
+            Message::OpenConfirmDelete => self.open_confirm_delete()?,
             Message::OpenSearch => self.open_input(
                 InputKind::Search,
                 "Search",
@@ -145,11 +145,18 @@ impl App {
 
             (Modal::Confirm(c), Message::ConfirmYes)
             | (Modal::Confirm(c), Message::SubmitModal) => {
-                let id = c.task_id;
+                let action = c.action.clone();
                 self.close_modal();
-                self.delete_task(id)?;
-                self.status = "Task released.".into();
-                self.reload()?;
+                match action {
+                    ConfirmAction::DeleteTask { id } => {
+                        self.delete_task(id)?;
+                        self.status = "Task released.".into();
+                        self.reload()?;
+                    }
+                    ConfirmAction::DeleteProject { id } => {
+                        self.delete_project(id)?;
+                    }
+                }
             }
             (Modal::Confirm(_), _) => {} // ignore other keys
 
@@ -273,11 +280,22 @@ impl App {
                     self.status = "Due date set.".into();
                 }
             }
+            InputKind::Project => {
+                if let Some(view) = self.create_or_select_project(&buffer)? {
+                    self.view = view;
+                    self.search_query = None;
+                    self.task_cursor = 0;
+                    self.focus = Focus::Tasks;
+                    self.signals.push(Signal::ViewChanged);
+                }
+            }
         }
 
         self.modal = Modal::None;
         self.signals.push(Signal::ModalClosed);
-        self.reload()
+        self.reload()?;
+        self.select_sidebar_view(self.view);
+        Ok(())
     }
 
     // ---- Navigation --------------------------------------------------------
@@ -326,6 +344,63 @@ impl App {
                 self.reload()?;
             }
         }
+        Ok(())
+    }
+
+    // ---- Delete confirmations ---------------------------------------------
+
+    fn open_confirm_delete(&mut self) -> Result<()> {
+        if self.focus == Focus::Sidebar {
+            self.open_confirm_delete_project()
+        } else {
+            self.open_confirm_delete_task();
+            Ok(())
+        }
+    }
+
+    fn open_confirm_delete_task(&mut self) {
+        if let Some(t) = self.current_task() {
+            self.modal = Modal::Confirm(ConfirmModal {
+                action: ConfirmAction::DeleteTask { id: t.id },
+                message: format!("Release \"{}\"? (y/n)", truncate(&t.title, 40)),
+            });
+            self.signals.push(Signal::ModalOpened);
+        }
+    }
+
+    fn open_confirm_delete_project(&mut self) -> Result<()> {
+        let targets = self.sidebar_targets();
+        let Some(View::Project(id)) = targets.get(self.sidebar_cursor).copied() else {
+            self.status = "Select a project route to delete.".into();
+            return Ok(());
+        };
+        let Some(project) = self.projects.iter().find(|p| p.id == id).cloned() else {
+            return Ok(());
+        };
+        if project.is_inbox {
+            self.status = "Inbox cannot be deleted.".into();
+            return Ok(());
+        }
+
+        let task_count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM tasks WHERE project_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        let task_word = if task_count == 1 { "task" } else { "tasks" };
+        let message = if task_count > 0 {
+            format!(
+                "Delete route \"{}\" and release {task_count} {task_word}? (y/n)",
+                truncate(&project.name, 34)
+            )
+        } else {
+            format!("Delete route \"{}\"? (y/n)", truncate(&project.name, 44))
+        };
+        self.modal = Modal::Confirm(ConfirmModal {
+            action: ConfirmAction::DeleteProject { id },
+            message,
+        });
+        self.signals.push(Signal::ModalOpened);
         Ok(())
     }
 
@@ -421,7 +496,69 @@ impl App {
         Ok(())
     }
 
+    fn delete_project(&mut self, id: i64) -> Result<()> {
+        let name = self
+            .projects
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| "Project".into());
+        let rows = self
+            .conn
+            .execute("DELETE FROM projects WHERE id = ?1 AND is_inbox = 0", [id])?;
+        if rows == 0 {
+            self.status = "Inbox cannot be deleted.".into();
+            return self.reload();
+        }
+
+        if self.view == View::Project(id) {
+            self.view = View::Inbox;
+            self.search_query = None;
+            self.task_cursor = 0;
+            self.signals.push(Signal::ViewChanged);
+        }
+        self.expanded.clear();
+        self.status = format!("Project deleted: {}", truncate(&name, 40));
+        self.reload()?;
+        self.select_sidebar_view(self.view);
+        Ok(())
+    }
+
     // ---- Insert / edit helpers --------------------------------------------
+
+    fn create_or_select_project(&mut self, name: &str) -> Result<Option<View>> {
+        let name = name.trim();
+        if name.is_empty() {
+            self.status = "Project name required.".into();
+            return Ok(None);
+        }
+
+        if let Ok((id, is_inbox)) = self.conn.query_row(
+            "SELECT id, is_inbox FROM projects WHERE name = ?1 COLLATE NOCASE LIMIT 1",
+            [name],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? != 0)),
+        ) {
+            self.status = format!("Project already exists: {}", truncate(name, 40));
+            return Ok(Some(if is_inbox {
+                View::Inbox
+            } else {
+                View::Project(id)
+            }));
+        }
+
+        let position: i64 = self.conn.query_row(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM projects WHERE is_inbox = 0",
+            [],
+            |r| r.get(0),
+        )?;
+        self.conn.execute(
+            "INSERT INTO projects (name, color, position) VALUES (?1, 'grass', ?2)",
+            rusqlite::params![name, position],
+        )?;
+        let id = self.conn.last_insert_rowid();
+        self.status = format!("Project added: {}", truncate(name, 40));
+        Ok(Some(View::Project(id)))
+    }
 
     fn insert_task(&self, qa: &QuickAdd, project_id: i64, parent: Option<i64>) -> Result<()> {
         let priority = qa.priority.unwrap_or(Priority::P4).as_i64();
@@ -597,5 +734,74 @@ fn truncate(s: &str, max: usize) -> String {
     } else {
         let head: String = s.chars().take(max.saturating_sub(1)).collect();
         format!("{head}…")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::connection::open_in_memory;
+
+    fn test_app() -> Result<App> {
+        let conn = open_in_memory()?;
+        conn.execute(
+            "INSERT INTO projects (name, color, position, is_inbox)
+             VALUES ('Inbox', 'normal', 0, 1)",
+            [],
+        )?;
+        App::new(conn)
+    }
+
+    #[test]
+    fn adds_project_and_selects_it() -> Result<()> {
+        let mut app = test_app()?;
+
+        app.update(Message::OpenProject)?;
+        for ch in "Route 101".chars() {
+            app.update(Message::InputChar(ch))?;
+        }
+        app.update(Message::SubmitModal)?;
+
+        let project = app
+            .projects
+            .iter()
+            .find(|p| p.name == "Route 101")
+            .expect("project should be inserted");
+        let view = View::Project(project.id);
+        assert_eq!(app.view, view);
+        assert_eq!(app.sidebar_targets().get(app.sidebar_cursor), Some(&view));
+        assert_eq!(app.status, "Project added: Route 101");
+        Ok(())
+    }
+
+    #[test]
+    fn deleting_selected_project_cascades_tasks_and_falls_back_to_inbox() -> Result<()> {
+        let mut app = test_app()?;
+        app.conn.execute(
+            "INSERT INTO projects (name, color, position) VALUES ('Route 102', 'grass', 1)",
+            [],
+        )?;
+        let project_id = app.conn.last_insert_rowid();
+        app.conn.execute(
+            "INSERT INTO tasks (project_id, title) VALUES (?1, 'Catch a Seedot')",
+            [project_id],
+        )?;
+        app.reload()?;
+        app.view = View::Project(project_id);
+        app.focus = Focus::Sidebar;
+        app.select_sidebar_view(View::Project(project_id));
+
+        app.update(Message::OpenConfirmDelete)?;
+        assert!(matches!(app.modal, Modal::Confirm(_)));
+        app.update(Message::ConfirmYes)?;
+
+        assert_eq!(app.view, View::Inbox);
+        assert!(!app.projects.iter().any(|p| p.id == project_id));
+        let task_count: i64 = app
+            .conn
+            .query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0))?;
+        assert_eq!(task_count, 0);
+        assert_eq!(app.status, "Project deleted: Route 102");
+        Ok(())
     }
 }
