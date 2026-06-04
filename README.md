@@ -55,7 +55,7 @@ small Hoenn-flavored starter set on first launch.
 | `s` | Add subtask | `d` | Delete (confirm) |
 | `e` | Edit task | `/` | Search |
 | `C` | Toggle completed | `?` | Help |
-| `Esc` | Close / clear search | `Q` `Ctrl-C` | Quit |
+| `Esc` | Close / clear search | `Q` `Ctrl-C` `Ctrl-Esc` | Quit |
 
 ## Architecture
 

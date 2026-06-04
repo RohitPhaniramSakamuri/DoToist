@@ -26,7 +26,7 @@ const BINDINGS: &[(&str, &str)] = &[
     ("/", "Search"),
     ("C", "Toggle completed"),
     ("? ", "This help"),
-    ("Q / Ctrl-C", "Quit"),
+    ("Q / Ctrl-C / Ctrl-Esc", "Quit"),
 ];
 
 pub fn render(f: &mut Frame, area: Rect) {

@@ -132,7 +132,7 @@ fn map_key(app: &App, key: KeyEvent) -> Option<Message> {
     use KeyCode::*;
 
     // Global quit.
-    if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, Char('c')) {
+    if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, Char('c') | Esc) {
         return Some(Message::Quit);
     }
 
