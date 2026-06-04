@@ -26,8 +26,8 @@ on Todoist, built in Rust with [ratatui](https://ratatui.rs) and animated with
   `every week`, `every month`) — completing one logs the completion and advances
   to the next occurrence, Todoist-style.
 - **Search** (`/`), show/hide completed, and a **Trainer Card** with a completion
-  **streak**, today/total counts, a type-colored priority breakdown, and earned
-  gym **badges**.
+  **streak**, today/total counts, a GitHub-style catch heatmap, a type-colored
+  priority breakdown, and earned gym **badges**.
 - **Animations** (tachyonfx): splash sweep-in, modal coalesce, view slide-in, and
   a "Gotcha!" completion sweep.
 

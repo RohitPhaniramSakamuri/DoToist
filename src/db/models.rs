@@ -133,12 +133,23 @@ impl Task {
     }
 }
 
+/// One day in the completion heatmap.
+#[derive(Debug, Clone)]
+pub struct CompletionDay {
+    /// ISO date `YYYY-MM-DD`.
+    pub date: String,
+    /// Count of top-level tasks that would have appeared in Today when caught.
+    pub count: i64,
+}
+
 /// Aggregate stats shown on the Trainer Card.
 #[derive(Debug, Clone, Default)]
 pub struct Stats {
     pub streak_days: i64,
     pub completed_today: i64,
     pub completed_total: i64,
+    /// Chronological completion history used by the GitHub-style heatmap.
+    pub completion_days: Vec<CompletionDay>,
     /// Open task counts per priority (P1..P4).
     pub open_by_priority: [i64; 4],
 }

@@ -29,6 +29,13 @@ pub const TEXT: Color = Color::Rgb(228, 238, 226);
 pub const TEXT_DIM: Color = Color::Rgb(132, 156, 142);
 pub const TEXT_MUTED: Color = Color::Rgb(96, 116, 104);
 
+// GitHub-style completion heatmap greens.
+pub const CONTRIBUTION_0: Color = Color::Rgb(34, 46, 40);
+pub const CONTRIBUTION_1: Color = Color::Rgb(42, 106, 64);
+pub const CONTRIBUTION_2: Color = Color::Rgb(54, 146, 78);
+pub const CONTRIBUTION_3: Color = Color::Rgb(82, 188, 98);
+pub const CONTRIBUTION_4: Color = Color::Rgb(138, 226, 132);
+
 // --- Pokémon type colors ----------------------------------------------------
 
 pub const FIRE: Color = Color::Rgb(240, 128, 48);
@@ -71,5 +78,15 @@ pub fn priority_glyph(p: Priority) -> &'static str {
         Priority::P2 => "◆", // Water
         Priority::P3 => "♣", // Grass
         Priority::P4 => "●", // Normal
+    }
+}
+
+pub fn contribution_color(count: i64) -> Color {
+    match count {
+        0 => CONTRIBUTION_0,
+        1 => CONTRIBUTION_1,
+        2 => CONTRIBUTION_2,
+        3 | 4 => CONTRIBUTION_3,
+        _ => CONTRIBUTION_4,
     }
 }

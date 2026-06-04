@@ -4,10 +4,16 @@
 use anyhow::Result;
 use rusqlite::Connection;
 
-use super::models::{Label, Project, Stats, Task};
+use super::models::{CompletionDay, Label, Project, Stats, Task};
 
 const TASK_COLS: &str = "id, project_id, parent_id, title, notes, priority, \
     due_date, recurrence, completed, completed_at, position";
+const COMPLETION_HISTORY_DAYS: i64 = 98;
+const TODAY_VIEW_COMPLETION_CLAUSE: &str = "completed = 1
+    AND completed_at IS NOT NULL
+    AND parent_id IS NULL
+    AND due_date IS NOT NULL
+    AND date(due_date) <= date(completed_at, 'localtime')";
 
 pub fn list_projects(conn: &Connection) -> Result<Vec<Project>> {
     let mut stmt = conn.prepare("SELECT * FROM projects ORDER BY is_inbox DESC, position, id")?;
@@ -154,11 +160,15 @@ pub fn stats(conn: &Connection) -> Result<Stats> {
         ..Stats::default()
     };
     s.completed_today = conn.query_row(
-        "SELECT COUNT(*) FROM tasks
-         WHERE completed = 1 AND date(completed_at) = date('now','localtime')",
+        &format!(
+            "SELECT COUNT(*) FROM tasks
+             WHERE {TODAY_VIEW_COMPLETION_CLAUSE}
+               AND date(completed_at, 'localtime') = date('now','localtime')"
+        ),
         [],
         |r| r.get(0),
     )?;
+    s.completion_days = completion_days(conn, COMPLETION_HISTORY_DAYS)?;
     for (i, p) in (1..=4).enumerate() {
         s.open_by_priority[i] = conn.query_row(
             "SELECT COUNT(*) FROM tasks WHERE completed = 0 AND priority = ?1",
@@ -168,16 +178,46 @@ pub fn stats(conn: &Connection) -> Result<Stats> {
     }
 
     // Streak: walk back day by day while each day has >= 1 completion.
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT date(completed_at) FROM tasks
-         WHERE completed = 1 AND completed_at IS NOT NULL
-         ORDER BY date(completed_at) DESC",
-    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT DISTINCT date(completed_at, 'localtime') FROM tasks
+             WHERE {TODAY_VIEW_COMPLETION_CLAUSE}
+             ORDER BY date(completed_at, 'localtime') DESC"
+    ))?;
     let days: Vec<String> = stmt
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<_>>()?;
     s.streak_days = compute_streak(&days);
     Ok(s)
+}
+
+fn completion_days(conn: &Connection, days: i64) -> Result<Vec<CompletionDay>> {
+    use chrono::Duration;
+    use std::collections::HashMap;
+
+    let today = chrono::Local::now().date_naive();
+    let start = today - Duration::days(days.saturating_sub(1));
+    let start_s = start.format("%Y-%m-%d").to_string();
+
+    let mut stmt = conn.prepare(&format!(
+        "SELECT date(completed_at, 'localtime') AS completed_day, COUNT(*) AS n
+         FROM tasks
+         WHERE {TODAY_VIEW_COMPLETION_CLAUSE}
+           AND date(completed_at, 'localtime') >= date(?1)
+         GROUP BY completed_day"
+    ))?;
+    let rows = stmt.query_map([start_s], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })?;
+    let counts: HashMap<String, i64> = rows.collect::<rusqlite::Result<_>>()?;
+
+    Ok((0..days)
+        .map(|offset| {
+            let date = start + Duration::days(offset);
+            let date = date.format("%Y-%m-%d").to_string();
+            let count = counts.get(&date).copied().unwrap_or(0);
+            CompletionDay { date, count }
+        })
+        .collect())
 }
 
 /// Given completion dates (descending, `YYYY-MM-DD`), count consecutive days
@@ -210,4 +250,101 @@ fn compute_streak(days: &[String]) -> i64 {
         }
     }
     streak
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::connection::open_in_memory;
+    use chrono::{Duration, Local, NaiveDate};
+    use rusqlite::params;
+
+    #[test]
+    fn stats_heatmap_counts_tasks_that_would_have_been_in_today() -> Result<()> {
+        let conn = open_in_memory()?;
+        conn.execute(
+            "INSERT INTO projects (name, color, position, is_inbox)
+             VALUES ('Inbox', 'normal', 0, 1)",
+            [],
+        )?;
+        let project_id = conn.last_insert_rowid();
+
+        let today = Local::now().date_naive();
+        let yesterday = today - Duration::days(1);
+        let tomorrow = today + Duration::days(1);
+
+        insert_completed(&conn, project_id, None, "Due today", Some(today), today)?;
+        insert_completed(
+            &conn,
+            project_id,
+            None,
+            "Overdue today",
+            Some(yesterday),
+            today,
+        )?;
+        insert_completed(&conn, project_id, None, "Future due", Some(tomorrow), today)?;
+        insert_completed(&conn, project_id, None, "No due date", None, today)?;
+        insert_completed(
+            &conn,
+            project_id,
+            None,
+            "Caught yesterday",
+            Some(yesterday),
+            yesterday,
+        )?;
+
+        conn.execute(
+            "INSERT INTO tasks (project_id, title) VALUES (?1, 'Parent')",
+            [project_id],
+        )?;
+        let parent_id = conn.last_insert_rowid();
+        insert_completed(
+            &conn,
+            project_id,
+            Some(parent_id),
+            "Subtask",
+            Some(today),
+            today,
+        )?;
+
+        let stats = stats(&conn)?;
+        let today_s = today.format("%Y-%m-%d").to_string();
+        let yesterday_s = yesterday.format("%Y-%m-%d").to_string();
+        let today_count = stats
+            .completion_days
+            .iter()
+            .find(|d| d.date == today_s)
+            .map(|d| d.count);
+        let yesterday_count = stats
+            .completion_days
+            .iter()
+            .find(|d| d.date == yesterday_s)
+            .map(|d| d.count);
+
+        assert_eq!(stats.completed_today, 2);
+        assert_eq!(stats.completed_total, 6);
+        assert_eq!(stats.streak_days, 2);
+        assert_eq!(today_count, Some(2));
+        assert_eq!(yesterday_count, Some(1));
+        Ok(())
+    }
+
+    fn insert_completed(
+        conn: &Connection,
+        project_id: i64,
+        parent_id: Option<i64>,
+        title: &str,
+        due: Option<NaiveDate>,
+        completed_on: NaiveDate,
+    ) -> Result<()> {
+        let due = due.map(|d| d.format("%Y-%m-%d").to_string());
+        let completed_at = format!("{} 12:00:00", completed_on.format("%Y-%m-%d"));
+        conn.execute(
+            "INSERT INTO tasks
+                (project_id, parent_id, title, due_date, completed, completed_at)
+             VALUES (?1, ?2, ?3, ?4, 1, ?5)",
+            params![project_id, parent_id, title, due, completed_at],
+        )?;
+        Ok(())
+    }
 }

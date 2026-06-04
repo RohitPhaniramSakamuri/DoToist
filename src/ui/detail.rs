@@ -11,11 +11,12 @@ use super::{panel, theme};
 use crate::app::App;
 use crate::app::state::Focus;
 use crate::db::Task;
+use crate::db::models::CompletionDay;
 
 pub fn render(f: &mut Frame, area: Rect, app: &App) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Min(8), Constraint::Length(12)])
+        .constraints([Constraint::Min(8), Constraint::Length(18)])
         .split(area);
 
     render_detail(f, rows[0], app);
@@ -136,9 +137,7 @@ fn render_trainer_card(f: &mut Frame, area: Rect, app: &App) {
                 .fg(theme::TEXT)
                 .add_modifier(Modifier::BOLD),
         ),
-    ]));
-    lines.push(Line::from(vec![
-        Span::styled("◓ Today   ", Style::default().fg(theme::SELECT)),
+        Span::styled("   ◓ Today ", Style::default().fg(theme::SELECT)),
         Span::styled(
             s.completed_today.to_string(),
             Style::default().fg(theme::TEXT),
@@ -149,6 +148,14 @@ fn render_trainer_card(f: &mut Frame, area: Rect, app: &App) {
             Style::default().fg(theme::TEXT),
         ),
     ]));
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "Catches",
+        Style::default()
+            .fg(theme::EMERALD_DARK)
+            .add_modifier(Modifier::BOLD),
+    )));
+    lines.extend(completion_heatmap(&s.completion_days, inner.width));
     lines.push(Line::from(""));
 
     // Open tasks by priority (type-colored bars).
@@ -240,6 +247,41 @@ fn badges(total: i64) -> String {
     thresholds
         .iter()
         .map(|t| if total >= *t { '◆' } else { '◇' })
+        .collect()
+}
+
+fn completion_heatmap(days: &[CompletionDay], width: u16) -> Vec<Line<'static>> {
+    if days.is_empty() {
+        return vec![Line::from(Span::styled(
+            "No catches yet",
+            Style::default().fg(theme::TEXT_MUTED),
+        ))];
+    }
+
+    let max_weeks = ((width as usize).saturating_sub(2) / 2).clamp(4, 14);
+    let weeks = (days.len() / 7).min(max_weeks).max(1);
+    let visible_days = weeks * 7;
+    let start = days.len().saturating_sub(visible_days);
+    let visible = &days[start..];
+    let today = Local::now().date_naive().format("%Y-%m-%d").to_string();
+
+    (0..7)
+        .map(|row| {
+            let mut spans = Vec::with_capacity(weeks);
+            for week in 0..weeks {
+                let idx = week * 7 + row;
+                if let Some(day) = visible.get(idx) {
+                    let style = Style::default().fg(theme::contribution_color(day.count));
+                    let (glyph, style) = if day.date == today {
+                        ("▣ ", style.add_modifier(Modifier::BOLD))
+                    } else {
+                        ("■ ", style)
+                    };
+                    spans.push(Span::styled(glyph, style));
+                }
+            }
+            Line::from(spans)
+        })
         .collect()
 }
 
