@@ -124,8 +124,8 @@ fn draw_header(f: &mut Frame, area: Rect, app: &App) {
 
 fn draw_status(f: &mut Frame, area: Rect, app: &App) {
     let hints = match app.focus {
-        Focus::Sidebar => "↑↓ move · ⏎ open · p add route · d del route · Tab panel · ? help",
-        _ => "↑↓ move · c done · x subtasks · e edit · t date · d del · q add · ? help",
+        Focus::Sidebar => "↑↓ move · ⏎ open · p add route · d del route · m/[] music · ? help",
+        _ => "↑↓ move · c done · x subtasks · e edit · d del · q add · m/[] music · ? help",
     };
     let status = Span::styled(
         format!(" {} ", app.status),
@@ -135,8 +135,12 @@ fn draw_status(f: &mut Frame, area: Rect, app: &App) {
             .add_modifier(Modifier::BOLD),
     );
     let hint = Span::styled(format!("  {hints}"), Style::default().fg(theme::TEXT_DIM));
+    let music = Span::styled(
+        format!("  Music {}", app.music_volume_label()),
+        Style::default().fg(theme::TEXT_DIM),
+    );
     f.render_widget(
-        Paragraph::new(Line::from(vec![status, hint])).style(Style::default().bg(theme::BG)),
+        Paragraph::new(Line::from(vec![status, hint, music])).style(Style::default().bg(theme::BG)),
         area,
     );
 }

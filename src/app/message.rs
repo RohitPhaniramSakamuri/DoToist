@@ -20,6 +20,9 @@ pub enum Message {
     ToggleExpand,
     SetPriority(u8),
     ToggleShowCompleted,
+    MusicVolumeDown,
+    MusicVolumeUp,
+    ToggleMusicMuted,
 
     // Modals
     OpenQuickAdd,

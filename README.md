@@ -43,6 +43,9 @@ cargo run --release -- --db /path/to.db     # use an alternate database
 The database lives at `~/.local/share/dotoist/dotoist.db` and is seeded with a
 small Hoenn-flavored starter set on first launch.
 
+Background music uses `ffmpeg` and `ffplay`; install the `ffmpeg` package if
+music is unavailable on launch.
+
 ## Keybindings
 
 | Key | Action | Key | Action |
@@ -55,6 +58,7 @@ small Hoenn-flavored starter set on first launch.
 | `s` | Add subtask | `n` | Edit notes |
 | `e` | Edit task | `d` | Delete task/project |
 | `/` | Search | `C` | Toggle completed |
+| `[` `]` | Music volume | `m` | Mute music |
 | `?` | Help | `Esc` | Close / clear search |
 | `Q` `Ctrl-C` `Ctrl-Esc` | Quit |  |  |
 

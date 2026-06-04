@@ -13,6 +13,10 @@ use rusqlite::Connection;
 use crate::db::{self, Label, Project, Stats, Task};
 use state::{Focus, Modal, Signal, View};
 
+pub const MUSIC_VOLUME_STEP: u8 = 10;
+pub const MUSIC_VOLUME_MAX_STEPS: u8 = 10;
+pub const MUSIC_VOLUME_DEFAULT_STEPS: u8 = 4;
+
 pub struct App {
     pub conn: Connection,
 
@@ -36,6 +40,8 @@ pub struct App {
     pub show_completed: bool,
     pub search_query: Option<String>,
     pub modal: Modal,
+    pub music_volume_steps: u8,
+    pub music_muted: bool,
 
     // UX
     pub status: String,
@@ -60,6 +66,8 @@ impl App {
             show_completed: false,
             search_query: None,
             modal: Modal::None,
+            music_volume_steps: MUSIC_VOLUME_DEFAULT_STEPS,
+            music_muted: false,
             status: "Welcome, Trainer! Press ? for help.".into(),
             should_quit: false,
             signals: Vec::new(),
@@ -162,6 +170,23 @@ impl App {
     pub fn select_sidebar_view(&mut self, view: View) {
         if let Some(idx) = self.sidebar_targets().iter().position(|&v| v == view) {
             self.sidebar_cursor = idx;
+        }
+    }
+
+    pub fn music_volume_percent(&self) -> u8 {
+        if self.music_muted {
+            0
+        } else {
+            self.music_volume_steps * MUSIC_VOLUME_STEP
+        }
+    }
+
+    pub fn music_volume_label(&self) -> String {
+        let volume = self.music_volume_percent();
+        if volume == 0 {
+            "off".into()
+        } else {
+            format!("{volume}%")
         }
     }
 }

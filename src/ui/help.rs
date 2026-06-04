@@ -26,6 +26,8 @@ const BINDINGS: &[(&str, &str)] = &[
     ("x", "Expand subtasks"),
     ("1-4", "Set priority P1-P4"),
     ("d", "Delete task/project"),
+    ("[ / ]", "Music volume"),
+    ("m", "Mute music"),
     ("/", "Search"),
     ("C", "Toggle completed"),
     ("? ", "This help"),

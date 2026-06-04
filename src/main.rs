@@ -3,6 +3,7 @@
 mod app;
 mod dates;
 mod db;
+mod music;
 mod quickadd;
 mod recurrence;
 mod ui;
@@ -42,14 +43,26 @@ fn main() -> Result<()> {
     };
     let conn = db::open(&db_path)?;
     let mut app = App::new(conn)?;
+    let mut music = match music::MusicPlayer::start(app.music_volume_percent()) {
+        Ok(player) => Some(player),
+        Err(err) => {
+            app.status = format!("Music unavailable: {err:#}");
+            None
+        }
+    };
 
     let mut terminal = ratatui::init();
-    let result = run(&mut terminal, &mut app, cli.no_splash);
+    let result = run(&mut terminal, &mut app, cli.no_splash, &mut music);
     ratatui::restore();
     result
 }
 
-fn run(terminal: &mut DefaultTerminal, app: &mut App, no_splash: bool) -> Result<()> {
+fn run(
+    terminal: &mut DefaultTerminal,
+    app: &mut App,
+    no_splash: bool,
+    music: &mut Option<music::MusicPlayer>,
+) -> Result<()> {
     let mut effects: Vec<Effect> = Vec::new();
     let mut last = Instant::now();
 
@@ -71,6 +84,7 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App, no_splash: bool) -> Result
             && let Some(msg) = map_key(app, key)
         {
             app.update(msg)?;
+            sync_music(app, music);
         }
 
         // --- signals -> effects ---
@@ -91,6 +105,12 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App, no_splash: bool) -> Result
         effects.retain(|e| !e.done());
     }
     Ok(())
+}
+
+fn sync_music(app: &mut App, music: &mut Option<music::MusicPlayer>) {
+    if let Some(player) = music.as_mut() {
+        player.set_volume(app.music_volume_percent());
+    }
 }
 
 /// Animated startup splash. Returns when a key is pressed or the sweep settles.
@@ -175,6 +195,9 @@ fn map_key(app: &App, key: KeyEvent) -> Option<Message> {
         Char('c') => Some(Message::ToggleComplete),
         Char('x') => Some(Message::ToggleExpand),
         Char('C') => Some(Message::ToggleShowCompleted),
+        Char('[') => Some(Message::MusicVolumeDown),
+        Char(']') => Some(Message::MusicVolumeUp),
+        Char('m') => Some(Message::ToggleMusicMuted),
         Char('/') => Some(Message::OpenSearch),
         Char('?') => Some(Message::OpenHelp),
         Char('1') => Some(Message::SetPriority(1)),

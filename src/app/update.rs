@@ -4,11 +4,11 @@
 use anyhow::Result;
 use chrono::Local;
 
-use super::App;
 use super::message::Message;
 use super::state::{
     ConfirmAction, ConfirmModal, Focus, InputKind, InputModal, Modal, Signal, View,
 };
+use super::{App, MUSIC_VOLUME_DEFAULT_STEPS, MUSIC_VOLUME_MAX_STEPS};
 use crate::db::Priority;
 use crate::quickadd::{self, QuickAdd};
 use crate::recurrence::Recurrence;
@@ -44,6 +44,9 @@ impl App {
                 };
                 self.reload()?;
             }
+            Message::MusicVolumeDown => self.adjust_music_volume(-1),
+            Message::MusicVolumeUp => self.adjust_music_volume(1),
+            Message::ToggleMusicMuted => self.toggle_music_muted(),
 
             Message::OpenQuickAdd => self.open_input(
                 InputKind::QuickAdd,
@@ -345,6 +348,28 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    // ---- Music -------------------------------------------------------------
+
+    fn adjust_music_volume(&mut self, delta: i8) {
+        let next = (self.music_volume_steps as i16 + delta as i16)
+            .clamp(0, MUSIC_VOLUME_MAX_STEPS as i16) as u8;
+        self.music_volume_steps = next;
+        self.music_muted = false;
+        self.status = format!("Music volume: {}", self.music_volume_label());
+    }
+
+    fn toggle_music_muted(&mut self) {
+        if self.music_muted {
+            self.music_muted = false;
+            if self.music_volume_steps == 0 {
+                self.music_volume_steps = MUSIC_VOLUME_DEFAULT_STEPS;
+            }
+        } else {
+            self.music_muted = true;
+        }
+        self.status = format!("Music volume: {}", self.music_volume_label());
     }
 
     // ---- Delete confirmations ---------------------------------------------
